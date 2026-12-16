@@ -19,21 +19,23 @@ steps:
         - demo_url
       errors_are_fatal: False # (default False) if True exit with error code 1 at the end of processing, if any checks were unsuccessful
       exclude_regex: # (default []) don't check URLs matching these regular expressions
-        - '^https://github.com/[\w\.\-]+/[\w\.\-]+$' # don't check URLs that will be processed by the software_metadata module
+        - '^https://github.com/[\\w\\.\\-]+/[\\w\\.\\-]+$' # don't check URLs that will be processed by the software_metadata module
         - '^https://www.youtube.com/watch.*$' # don't check youtube video URLs, always returns HTTP 200 even for unavailable videos
 """
 
-import sys
-import ruamel.yaml
 import logging
 import re
-from ..utils import load_yaml_data
+import sys
+
 import requests
+
+from ..utils import load_yaml_data
 
 VALID_HTTP_CODES = [200, 206]
 # INVALID_HTTP_CODES = [403, 404, 500]
 
 def check_return_code(url, current_item_index, total_item_count, errors):
+    """Check a single URL's HTTP return code"""
     try:
         # 当可能时只获取前 200 字节，不支持 Range: 头的服务器将简单地返回整个页面
         response = requests.get(url, headers={"Range": "bytes=0-200", "User-Agent": "hecat/0.0.1"}, timeout=10)
@@ -45,13 +47,14 @@ def check_return_code(url, current_item_index, total_item_count, errors):
             logging.error('[%s/%s] %s', current_item_index, total_item_count, error_msg)
             errors.append(error_msg)
             return False
-    except (requests.exceptions.ConnectionError, requests.exceptions.ReadTimeout, requests.exceptions.ContentDecodingError, requests.exceptions.TooManyRedirects) as connection_error:
+    except (requests.exceptions.ConnectionError, requests.exceptions.ReadTimeout, requests.exceptions.ContentDecodingError, requests.exceptions.TooManyRedirects, requests.exceptions.InvalidURL) as connection_error:
         error_msg = '{} : {}'.format(url, connection_error)
         logging.error('[%s/%s] %s', current_item_index, total_item_count, error_msg)
         errors.append(error_msg)
         return False
 
 def check_urls(step):
+    """Load YAML data from source files/directories and check all URLs"""
     data = []
     errors = []
     checked_urls = []

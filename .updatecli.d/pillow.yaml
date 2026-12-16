@@ -1,0 +1,31 @@
+name: "Update Pillow"
+pipelineid: python_dependencies_pillow
+
+sources:
+  pillow:
+    name: Get latest Pillow version from PyPI
+    kind: pypi
+    spec:
+      name: Pillow
+      versionfilter:
+        kind: latest
+
+targets:
+  setup_py_pillow:
+    name: 'update Pillow to {{ source "pillow" }}'
+    kind: file
+    scmid: updatecli
+    sourceid: pillow
+    disableconditions: true
+    spec:
+      file: setup.py
+      matchpattern: '(Pillow==)[\d.]+'
+      replacepattern: '${1}{{ source "pillow" }}'
+
+actions:
+  pr:
+    scmid: updatecli
+    kind: github/pullrequest
+    title: 'deps: update Pillow to {{ source "pillow" }}'
+    reviewers:
+      - nodiscc

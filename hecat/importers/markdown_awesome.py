@@ -1,5 +1,5 @@
 """从 awesome-selfhosted markdown 格式导入数据
-- https://gitlab.com/nodiscc/toolbox/-/raw/master/DOC/SCREENSHOTS/E4ra3V8.png
+- https://github.com/nodiscc/toolbox/raw/master/DOC/SCREENSHOTS/E4ra3V8.png
 
 # hecat.yml
 steps:

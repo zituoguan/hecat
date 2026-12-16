@@ -70,12 +70,16 @@ OUTPUT_DIR/ 是 HTML 网站的输出目录
 
 import os
 import sys
+import shutil
 import logging
 from datetime import datetime, timedelta
 import urllib
 import ruamel.yaml
-from jinja2 import Template
+from jinja2 import Environment, Template
 from ..utils import load_yaml_data, to_kebab_case, render_markdown_licenses
+
+_jinja_env = Environment()
+_jinja_env.filters['to_kebab'] = to_kebab_case
 
 yaml = ruamel.yaml.YAML(typ='safe')
 yaml.indent(sequence=4, offset=2)
@@ -171,6 +175,14 @@ MARKDOWN_CSS="""
         font-size: 1.4rem;
         margin: 0 auto;
     }
+    .toc-tree img {
+        display: none;
+    }
+    .software-icon {
+        width: 24px;
+        height: 24px;
+        vertical-align: -2px;
+    }
 """
 
 MARKDOWN_INDEX_CONTENT_HEADER="""
@@ -185,7 +197,7 @@ MARKDOWN_INDEX_CONTENT_HEADER="""
 SOFTWARE_JINJA_MARKDOWN="""
 --------------------
 
-### <a href="{{software_url }}">{{ software['name'] }}</a>
+### <a href="{{software_url }}"><img class="software-icon" src="{{ icons_url }}{% if software['name'] | to_kebab in icon_files %}{{ software['name'] | to_kebab }}{% else %}default{% endif %}.webp" alt="icon" loading="lazy"> {{ software['name'] }}</a>
 
 {{ software['description'] }}
 
@@ -466,8 +478,18 @@ def render_related_software(software, software_list, tags_relative_url='./', pla
     
     return markdown_related
 
-def render_markdown_software(software, tags_relative_url='tags/', platforms_relative_url='platforms/', software_relative_url='software/', licenses_relative_url='#list-of-licenses'):
-    """将软件项目信息渲染为 Markdown 列表项"""
+def render_markdown_software(software, tags_relative_url='tags/', platforms_relative_url='platforms/', software_relative_url='software/', licenses_relative_url='#list-of-licenses', icons_url='_static/icons/', icon_files=None):
+    """将软件项目信息渲染为 Markdown 列表项
+
+    :param dict software: 软件条目字典
+    :param str tags_relative_url: 标签目录相对路径
+    :param str platforms_relative_url: 平台目录相对路径
+    :param str software_relative_url: 软件详情目录相对路径
+    :param str licenses_relative_url: 许可证区域相对路径
+    :param str icons_url: 图标目录相对路径
+    :param set icon_files: 可用图标文件名（不含 .webp 后缀）
+    :return: 软件条目的 Markdown 字符串
+    """
     tags_dicts_list = []
     platforms_dicts_list = []
     
@@ -491,25 +513,29 @@ def render_markdown_software(software, tags_relative_url='tags/', platforms_rela
     
     # 创建软件页面链接
     software_url = software_relative_url + urllib.parse.quote(to_kebab_case(software['name']))     
-    software_template = Template(SOFTWARE_JINJA_MARKDOWN)
-    software_template.globals['to_kebab_case'] = to_kebab_case  # 注入模板全局函数
+    software_template = _jinja_env.from_string(SOFTWARE_JINJA_MARKDOWN)
+    if icon_files is None:
+        icon_files = set()
     markdown_software = software_template.render(
         software=software,
         software_url=software_url,
         tags=tags_dicts_list,
         platforms=platforms_dicts_list,
         date_css_class=date_css_class,
-        licenses_relative_url=licenses_relative_url
+        licenses_relative_url=licenses_relative_url,
+        icons_url=icons_url,
+        icon_files=icon_files
     )
     return markdown_software
 
-def render_item_page(step, item_type, item, software_list):
+def render_item_page(step, item_type, item, software_list, icon_files=None):
     """
     为标签、平台或软件渲染页面。
     :param dict step: 步骤配置
     :param str item_type: 要渲染的页面类型（标签、平台或软件）
     :param dict item: 要渲染的项（标签、平台或软件对象）
     :param list software_list: 完整的软件列表（字典列表）
+    :param set icon_files: 可用图标文件名（不含 .webp 后缀）
     """
     logging.debug('正在渲染 %s %s 的页面', item_type, item['name'])
     
@@ -599,7 +625,9 @@ def render_item_page(step, item_type, item, software_list):
                     tags_relative_url=tags_relative_url,
                     platforms_relative_url=platforms_relative_url,
                     software_relative_url=software_relative_url,
-                    licenses_relative_url='../index#list-of-licenses'
+                    licenses_relative_url='../index#list-of-licenses',
+                    icons_url='../../_static/icons/',
+                    icon_files=icon_files
                 )
         
         if markdown_software_list:
@@ -656,6 +684,27 @@ def render_markdown_multipage(step):
         markdown_footer = footer_file.read()
     
     markdown_toctree = render_markdown_toctree(tags)
+    # 将图标从源目录复制到输出目录
+    icons_src_dir = step['module_options']['source_directory'] + '/icons'
+    icons_dst_dir = step['module_options']['output_directory'] + '/_static/icons'
+    os.makedirs(icons_dst_dir, exist_ok=True)
+    # 复制默认图标
+    default_icon_src = os.path.dirname(os.path.abspath(__file__)) + '/default.webp'
+    shutil.copy2(default_icon_src, icons_dst_dir + '/default.webp')
+    # 复制软件图标
+    icon_files = set()
+    if os.path.isdir(icons_src_dir):
+        for icon_file in os.listdir(icons_src_dir):
+            if icon_file.endswith('.webp'):
+                stem = os.path.splitext(icon_file)[0]
+                icon_files.add(stem)
+                dst = icons_dst_dir + '/' + icon_file
+                if os.path.isfile(dst):
+                    logging.debug('skipping existing icon %s', dst)
+                    continue
+                shutil.copy2(os.path.join(icons_src_dir, icon_file), dst)
+    else:
+        logging.debug('no icons directory found at %s', icons_src_dir)
     markdown_software_list = ''
     
     for software in software_list:
@@ -664,7 +713,9 @@ def render_markdown_multipage(step):
         else:
             markdown_software_list = markdown_software_list + render_markdown_software(
                 software,
-                software_relative_url='software/'
+                software_relative_url='software/',
+                icons_url='../_static/icons/',
+                icon_files=icon_files
             )
     
     markdown_licenses = render_markdown_licenses(step, licenses)
@@ -694,16 +745,16 @@ def render_markdown_multipage(step):
     
     logging.info('正在渲染标签页面')
     for tag in tags:
-        render_item_page(step, 'tag', tag, software_list)
+        render_item_page(step, 'tag', tag, software_list, icon_files)
     
     logging.info('正在渲染平台页面')
     for platform in platforms:
-        render_item_page(step, 'platform', platform, software_list)
+        render_item_page(step, 'platform', platform, software_list, icon_files)
     
     logging.info('正在渲染软件页面')
     for software in software_list:
         if not any(license in software['licenses'] for license in step['module_options']['exclude_licenses']):
-            render_item_page(step, 'software', software, software_list)
+            render_item_page(step, 'software', software, software_list, icon_files)
     
     try:
         os.mkdir(step['module_options']['output_directory'] + '/_static')

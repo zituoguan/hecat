@@ -1,0 +1,31 @@
+name: "Update sphinx"
+pipelineid: python_dependencies_sphinx
+
+sources:
+  sphinx:
+    name: Get latest Sphinx version from PyPI
+    kind: pypi
+    spec:
+      name: sphinx
+      versionfilter:
+        kind: latest
+
+targets:
+  setup_py_sphinx:
+    name: 'update sphinx to {{ source "sphinx" }}'
+    kind: file
+    scmid: updatecli
+    sourceid: sphinx
+    disableconditions: true
+    spec:
+      file: setup.py
+      matchpattern: '(sphinx==)[\d.]+'
+      replacepattern: '${1}{{ source "sphinx" }}'
+
+actions:
+  pr:
+    scmid: updatecli
+    kind: github/pullrequest
+    title: 'deps: update sphinx to {{ source "sphinx" }}'
+    reviewers:
+      - nodiscc

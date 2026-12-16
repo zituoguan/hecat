@@ -3,6 +3,56 @@
 本项目的所有重要变更都将记录在此文件中。
 格式基于 [Keep a Changelog](http://keepachangelog.com/)。
 
+#### [v1.8.1](https://github.com/nodiscc/hecat/releases/tag/1.8.1) - 2026-11-16
+
+**Changed:**
+* deps: bump Pillow to latest version
+
+**Fixed:**
+* software_metadata: use latestRelease for GitHub current_release
+
+---------------------
+
+#### [v1.8.0](https://github.com/nodiscc/hecat/releases/tag/1.8.0) - 2026-11-08
+
+**Added:**
+* exporters/markdown_multipage: render software icons in multi-page export
+
+**Changed:**
+* deps: update yt-dlp to latest version
+* tests: remove dummy icon_url addition
+* doc: document icon_url field in software YAML format example
+
+**Fixed:**
+* doc: fix link to github mirror
+
+---------------------
+
+#### [v1.7.0](https://github.com/nodiscc/hecat/releases/tag/1.7.0) - 2026-10-10
+
+> [!IMPORTANT]
+> The mirror at https://gitlab.com/nodiscc/hecat will no longer be maintained after this release.  
+> Please use https://github.com/nodiscc/hecat instead
+
+**Added:**
+- add `download_icons` processor (download icons from software `icon_url` entries and convert to webp)
+- processors/awesom_lint: add dangling icon check (warn when .webp has no matching software YAML)
+- processors/archive_webpages: add `wget_quiet: False/True` option to silence wget output
+- processors/awesome_lint: add bidirectional related_tags check (if tag A lists tag B, tag B must list tag A)
+- processors/download_media: add `max_resolution` option to cap video download resolution (default 1080)
+
+**Changed:**
+- **BREAKING:** archive gitlab.com mirror
+- setup.py: pin yt-dlp to specific (latest) version v2026.08.19
+- tests: refactoring, simplify venv management, fix duplicate targets, fix comments
+- tests: add a target to check for newer versions of yt_dlp, schedule it through github actions
+
+**Fixed:**
+- processors/url_check: handle `InvalidURL` exceptions
+- procesors/download_media: catch all yt-dlp error types
+
+
+---------------------
 
 #### [v1.6.0](https://github.com/nodiscc/hecat/releases/tag/1.6.0) - 2026-03-22
 

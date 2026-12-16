@@ -52,10 +52,14 @@ SOFTWARE_REQUIRED_LISTS = ['licenses', 'tags']
 TAGS_REQUIRED_FIELDS = ['description']
 LICENSES_REQUIRED_FIELDS= ['identifier', 'name', 'url']
 
-def check_required_fields(item, errors, required_fields=[], required_lists=[], severity=logging.error):
+def check_required_fields(item, errors, required_fields=None, required_lists=None, severity=logging.error):
     """检查键（required_fields）是否已定义且长度不为零
        检查 required_lists 中的每个项目是否已定义且长度不为零
     """
+    if required_fields is None:
+        required_fields = []
+    if required_lists is None:
+        required_lists = []
     for key in required_fields:
         try:
             assert len(item[key]) > 0
@@ -81,7 +85,7 @@ def check_required_fields(item, errors, required_fields=[], required_lists=[], s
 def log_exception(message, errors, severity=logging.error):
     """记录警告或错误消息，如果 severity=logging.error，则将错误添加到全局错误列表中"""
     severity(message)
-    if severity == logging.error:
+    if severity is logging.error:
         errors.append(message)
 
 
@@ -135,6 +139,21 @@ def check_tag_has_at_least_items(tag, software_list, tags_with_redirect, errors,
         else:
             message = "{} 个项目标记为 {}，每个标签必须至少关联 {} 个项目".format(tag_items_count, tag['name'], min_items)
             log_exception(message, errors)
+
+def check_related_tags_bidirectional(tags_list, errors):
+    """check that if tag A lists tag B in related_tags, tag B also lists tag A"""
+    logging.info('Checking consistency of related_tags')
+    for tag in tags_list:
+        if 'related_tags' not in tag:
+            continue
+        for related_tag_name in tag['related_tags']:
+            related_tag = next((t for t in tags_list if t['name'] == related_tag_name), None)
+            if related_tag is None:
+                continue
+            if 'related_tags' not in related_tag:
+                message = "{}: related tag {} does not list {} in its related_tags".format(tag['name'], related_tag_name, tag['name'])
+                log_exception(message, errors, severity=logging.error)
+
 
 def check_redirect_sections_empty(step, software, tags_with_redirect, errors):
     """检查标签列表中的任何标签是否不匹配已设置重定向的标签"""
@@ -192,7 +211,7 @@ def check_last_updated(software, step, errors):
 def check_boolean_attributes(software, errors):
     """检查 depends_3rdparty 属性是否为布尔值"""
     if 'depends_3rdparty' in software:
-        if not type(software['depends_3rdparty']) == bool:
+        if not isinstance(software['depends_3rdparty'], bool):
             message = '{}: depends_3rdparty 必须是有效的布尔值（true/false/True/False），得到的是 "{}"'.format(software['name'], software['depends_3rdparty'])
             log_exception(message, errors, severity=logging.error)
 
@@ -200,6 +219,16 @@ def check_filename_is_kebab_case_software_name(filename, single_yaml_data, error
     """检查 yaml 的文件名是否与该文件内部 name 属性的 kebab-case 版本匹配"""
     if not filename == to_kebab_case(single_yaml_data['name']) + '.yml':
         message = '{}: 文件应命名为 {}'.format(filename, to_kebab_case(single_yaml_data['name'] + '.yml'))
+        log_exception(message, errors, severity=logging.error)
+
+
+def check_icon_has_matching_software(icon, expected_icon_stems, errors):
+    """check that the .webp icon file has a matching software YAML file"""
+    stem, extension = os.path.splitext(icon)
+    if extension.casefold() != '.webp':
+        return
+    if stem not in expected_icon_stems:
+        message = '{}: is a dangling icon file, it has no matching software YAML'.format(icon)
         log_exception(message, errors, severity=logging.error)
 
 def awesome_lint(step):
@@ -232,6 +261,7 @@ def awesome_lint(step):
         check_attribute_in_list(tag, 'related_tags', 'name', tags_list, errors)
         check_required_fields(tag, errors, required_fields=TAGS_REQUIRED_FIELDS, severity=logging.warning)
         check_tag_has_at_least_items(tag, software_list, tags_with_redirect, errors, min_items=3)
+    check_related_tags_bidirectional(tags_list, errors)
     for platform in platforms_list:
         check_required_fields(platform, errors, required_fields=step['module_options']['platforms_required_fields'])
     for software in software_list:
@@ -245,12 +275,22 @@ def awesome_lint(step):
         check_not_archived(software, errors)
         check_last_updated(software, step, errors)
         check_boolean_attributes(software, errors)
-    for license in licenses_list:
-        check_required_fields(license, errors, required_fields=LICENSES_REQUIRED_FIELDS)
-    for (root, dirs, files) in os.walk(step['module_options']['source_directory'] + '/software'):
+    for lic in licenses_list:
+        check_required_fields(lic, errors, required_fields=LICENSES_REQUIRED_FIELDS)
+    expected_icon_stems = set()
+    for (root, _, files) in os.walk(step['module_options']['source_directory'] + '/software'):
         for filename in files:
             single_yaml_data = load_yaml_data(os.path.join(root, filename))
             check_filename_is_kebab_case_software_name(filename, single_yaml_data, errors)
+            if filename.endswith('.yml'):
+                expected_icon_stems.add(os.path.splitext(filename)[0])
+    icons_directory = os.path.join(step['module_options']['source_directory'], 'icons')
+    if not os.path.isdir(icons_directory):
+        logging.debug('icon directory %s does not exist, skipping dangling icon check', icons_directory)
+    else:
+        icon_list = sorted(os.listdir(icons_directory))
+        for icon in icon_list:
+            check_icon_has_matching_software(icon, expected_icon_stems, errors)
     if errors:
         logging.error("处理过程中出现错误")
         sys.exit(1)

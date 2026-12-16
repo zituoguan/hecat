@@ -20,6 +20,7 @@ steps:
       only_audio: False # (default False) download the 'bestaudio' format instead of the default 'best'
       use_download_archive: True # (default True) use a yt-dlp archive file to record downloaded items, skip them if already downloaded
       abort_on_first_error: False # (default False) abort immediately if a download error occurs (before writing to the data file)
+      max_resolution: 720 # (default 1080) maximum video resolution in pixels (height)
 
 # $ cat tests/.hecat.download_audio.yml
 steps:
@@ -91,8 +92,7 @@ BASE_YDL_OPTIONS = {
 # Video-specific configuration
 VIDEO_YDL_OPTIONS = {
     'download_archive': VIDEO_ARCHIVE_FILENAME,
-    'format': 'bv[height<=1080]+ba/b[height<=1080]',
-}
+ }
 
 # Audio-specific configuration
 AUDIO_YDL_OPTIONS = {
@@ -137,6 +137,11 @@ def build_ydl_options(module_options, is_audio=False):
     if module_options.get('download_playlists', False):
         ydl_opts['noplaylist'] = False
 
+    # Set video format based on max_resolution (only for video, not audio)
+    if not is_audio:
+        max_res = module_options.get('max_resolution', 1080)
+        ydl_opts['format'] = f"bv[height<={max_res}]+ba/b[height<={max_res}]"
+
     return ydl_opts
 
 
@@ -171,9 +176,6 @@ def download_single_item(item, items, ydl_opts, filename_key, error_key, step, a
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info = ydl.extract_info(item['url'], download=True)
                 if info is not None:
-                    # TODO does not get the real, final filename after audio extraction
-                    # https://github.com/ytdl-org/youtube-dl/issues/5710
-                    # https://github.com/ytdl-org/youtube-dl/issues/7137
                     outpath = ydl.prepare_filename(info)
                     # Update item directly (it's a reference to the dict in items list)
                     item[filename_key] = outpath
@@ -184,12 +186,12 @@ def download_single_item(item, items, ydl_opts, filename_key, error_key, step, a
                     error_message = "No info returned from yt-dlp"
                     logging.error('%s (id %s): %s', item['url'], item['id'], error_message)
                     if abort_on_error:
-                        raise Exception(error_message)
+                        raise RuntimeError(error_message)
                     item[error_key] = error_message
                     write_data_file(step, items)
                     return False, error_message # Don't retry, just return
 
-        except yt_dlp.utils.DownloadError as e:
+        except yt_dlp.utils.YoutubeDLError as e:
             error_message = str(e)
             is_403 = 'HTTP Error 403' in error_message
             if is_403 and attempt < max_retries:
@@ -303,6 +305,7 @@ def download_media(step):
             downloaded_count += 1
         else:
             error_count += 1
+            logging.warning('download failed for %s (id %s): %s', item['url'], item['id'], error)
 
     logging.info('processing complete. Downloaded: %s - Skipped: %s - Errors %s',
                  downloaded_count, skipped_count, error_count)

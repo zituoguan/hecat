@@ -8,34 +8,37 @@ from setuptools import find_packages, setup
 
 setup(
     name='hecat',
-    version='0.0.1',
+    version='1.8.1',
     description='generic automation tool around data stored as plaintext YAML files',
     long_description='generic automation tool around data stored as plaintext YAML files',
     author='nodiscc',
     maintainer='nodiscc',
     maintainer_email='nodiscc@gmail.com',
     license='GPL-3.0',
-    url='https://gitlab.com/nodiscc/hecat',
+    url='https://github.com/nodiscc/hecat',
     keywords='yaml,generator,awesome,list,software,catalog,archiving,shaarli,downloader,yt-dlp,markdown,html',
     packages=find_packages(exclude=['tests.*', 'tests']),
+    package_data={'hecat.exporters': ['default.webp']},
     entry_points={
         'console_scripts': [
             'hecat = hecat.main:main',
         ],
     },
     install_requires=[
-        'ruamel.yaml==0.17.21',
+        'ruamel.yaml==0.19.1',
         'python-dateutil',
         'requests',
-        'yt_dlp',
+        'yt_dlp==2026.12.12',
+        'Pillow==13.0.0',
         'jinja2',
         'Markdown',
         'pymdown-extensions',
         'sphinx==7.1.0',
-        'furo==2023.7.26',
+        'furo==2025.12.19',
         'myst-parser',
         'sphinx-design'
     ],
+    extras_require={},
     classifiers=[
         'Development Status :: 3 - Alpha',
         'Environment :: Console',
