@@ -282,7 +282,7 @@ MARKDOWN_PLATFORMPAGE_CONTENT_HEADER="""
 # 软件页面头部模板
 SOFTWARE_HEADER_JINJA_MARKDOWN="""
 
-# {{ item['name'] }}
+# <img class="software-icon" src="{{ icons_url }}{{ icon_file }}.webp" alt="icon" loading="lazy"> {{ item['name'] }}
 
 {{ item['description'] }}
 
@@ -356,7 +356,7 @@ SOFTWARE_RELATED_JINJA_MARKDOWN="""
 --------------------
 
 {% for related in related_software_list %}
-### <a href="{{ software_relative_url + to_kebab_case(related['name']) }}">{{ related['name'] }}</a>
+### <a href="{{ software_relative_url + to_kebab_case(related['name']) }}"><img class="software-icon" src="{{ icons_url }}{{ related['icon_file'] }}.webp" alt="icon" loading="lazy"> {{ related['name'] }}</a>
 
 {% if related['description'] is defined %}{{ related['description'] }}{% endif %}
 
@@ -426,8 +426,10 @@ def render_markdown_software_detail(software, tags_relative_url='./', platforms_
     )
     return markdown_detail
 
-def render_related_software(software, software_list, tags_relative_url='./', platforms_relative_url='./', software_relative_url='./', licenses_relative_url='#list-of-licenses'):
+def render_related_software(software, software_list, tags_relative_url='./', platforms_relative_url='./', software_relative_url='./', licenses_relative_url='#list-of-licenses', icons_url='../../_static/icons/', icon_files=None):
     """使用模板渲染与当前软件相关的软件列表"""
+    if icon_files is None:
+        icon_files = set()
     related_software_list = []
     software_tags = set(software['tags'])
     
@@ -452,6 +454,8 @@ def render_related_software(software, software_list, tags_relative_url='./', pla
                         'name': platform,
                         'href': platforms_relative_url + urllib.parse.quote(to_kebab_case(platform))                     })
                 related_software['display_platforms'] = display_platforms
+                related_icon = to_kebab_case(related_software['name'])
+                related_software['icon_file'] = related_icon if related_icon in icon_files else 'default'
                 related_software_list.append(related_software)
 
     # 只保留前5个相关软件
@@ -473,7 +477,8 @@ def render_related_software(software, software_list, tags_relative_url='./', pla
         software_relative_url=software_relative_url,
         tags_relative_url=tags_relative_url,
         platforms_relative_url=platforms_relative_url,
-        licenses_relative_url=licenses_relative_url
+        licenses_relative_url=licenses_relative_url,
+        icons_url=icons_url
     )
     
     return markdown_related
@@ -575,8 +580,13 @@ def render_item_page(step, item_type, item, software_list, icon_files=None):
         logging.error('item_type 的值无效，必须是 tag、platform 或 software')
         sys.exit(1)
     
+    if icon_files is None:
+        icon_files = set()
+    icons_url = '../../_static/icons/'
+    icon_name = to_kebab_case(item['name'])
+    icon_file = icon_name if icon_name in icon_files else 'default'
     header_template.globals['to_kebab_case'] = to_kebab_case
-    markdown_page_header = header_template.render(item=item)
+    markdown_page_header = header_template.render(item=item, icon_file=icon_file, icons_url=icons_url)
     
     if item_type == 'software':
         # 渲染软件详情页面
@@ -602,7 +612,9 @@ def render_item_page(step, item_type, item, software_list, icon_files=None):
                 tags_relative_url=tags_relative_url,
                 platforms_relative_url=platforms_relative_url,
                 software_relative_url=software_relative_url,
-                licenses_relative_url='../index#list-of-licenses'
+                licenses_relative_url='../index#list-of-licenses',
+                icons_url=icons_url,
+                icon_files=icon_files
             )
         
         # 组合完整页面
