@@ -280,9 +280,7 @@ def render_markdown_list_item(software):
 
 def render_markdown_toc(*args):
     """渲染 markdown 格式的目录"""
-    markdown = ''
-    for i in args:
-        markdown += i
+    markdown = ''.join(args)
     markdown_toc = '\n--------------------\n\n## 目录\n\n'
     # DEBT 因子化
     for line in markdown.split('\n'):

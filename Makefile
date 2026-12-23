@@ -8,7 +8,7 @@ help:
 
 .PHONY: clean # 清理由 make install/test_run 生成的文件
 clean:
-	-rm -rf build/ dist/ hecat.egg-info/ tests/awesome-selfhosted tests/awesome-selfhosted-data tests/audio/ tests/video/ tests/shaarli.yml tests/html-table hecat.log tests/awesome-selfhosted-html tests/requirements.txt trivy trivy_*_Linux-64bit.tar.gz tests/webpages/
+	-rm -rf build/ dist/ hecat.egg-info/ $(shell find . -type d -name __pycache__ -not -path './.venv/*') tests/awesome-selfhosted tests/awesome-selfhosted-data tests/audio/ tests/video/ tests/shaarli.yml tests/html-table hecat.log tests/awesome-selfhosted-html tests/requirements.txt trivy trivy_*_Linux-64bit.tar.gz tests/webpages/ tests/webpages-visibility/
 
 .PHONY: venv # 创建虚拟环境
 venv:
@@ -26,7 +26,7 @@ install: venv
 test: test_short test_long
 
 .PHONY: test_short # run tests except those that consume github API requests/long URL checks
-test_short: test_pylint clean test_import_shaarli test_archive_webpages test_download_video test_download_audio test_export_html_table \
+test_short: test_pylint clean test_import_shaarli test_archive_webpages test_visibility_move test_download_video test_download_audio test_export_html_table \
     clone_awesome_selfhosted test_download_icons test_export_awesome_selfhosted_md test_awesome_lint \
     test_export_awesome_selfhosted_html
 
@@ -36,7 +36,7 @@ test_long: test_process_awesome_selfhosted
 .PHONY: test_pylint # run linter (non blocking)
 test_pylint: install
 	.venv/bin/pip3 install pylint pyyaml
-	.venv/bin/pylint --fail-on E --fail-under=9.45 --disable=too-many-locals,line-too-long,consider-using-f-string,no-else-return hecat
+	.venv/bin/pylint --fail-on E,W --fail-under=9.82 --disable=too-many-locals,line-too-long,consider-using-f-string,no-else-return hecat
 
 .PHONY: clone_awesome_selfhosted # 克隆 awesome-selfhosted/awesome-selfhosted-data
 clone_awesome_selfhosted:
@@ -111,6 +111,16 @@ test_archive_webpages: install
 	@if [[ -d tests/webpages/public/9999999999 ]]; then echo "ERROR tests/webpages/public/9999999999 should have been removed by clean_removed: True"; exit 1; fi
 	@if [[ -d tests/webpages/public/6625 ]]; then echo "ERROR tests/webpages/public/6625 should have been removed by clean_excluded: True"; exit 1; fi
 
+
+.PHONY: test_visibility_move # 测试条目可见性变化时移动归档目录（无需网络）
+test_visibility_move: install
+	rm -rf tests/webpages-visibility
+	mkdir -p tests/webpages-visibility/public/4242
+	touch tests/webpages-visibility/public/4242/index.html
+	.venv/bin/hecat --log-file tests/hecat.log --config tests/.hecat.visibility_move.yml
+	@grep -q 'changed visibility: moving archive' tests/hecat.log || { echo "ERROR: expected visibility move log message not found"; exit 1; }
+	@if [[ ! -d tests/webpages-visibility/private/4242 ]]; then echo "ERROR tests/webpages-visibility/private/4242 should exist after the move"; exit 1; fi
+	@if [[ -d tests/webpages-visibility/public/4242 ]]; then echo "ERROR tests/webpages-visibility/public/4242 should have been moved"; exit 1; fi
 
 .PHONY: test_export_html_table # 测试将 shaarli 数据导出为 HTML 表格
 test_export_html_table: install

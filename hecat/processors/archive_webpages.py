@@ -50,6 +50,8 @@ steps:
   private: false
   archive_path: 1234/solar.lowtechmagazine.com/2016/...-fertilizers.html # (自动添加) 本地归档页面的路径，相对于 output_directory/{public,private}/
 
+当条目的 'private' 标记在两次运行之间发生变化时，其归档目录会被移动到对应的可见性子目录（无需重新下载）
+
 源目录结构：
 └── shaarli.yml
 
@@ -105,7 +107,7 @@ def wget(step, item, wget_output_directory):
     stdout_dest = subprocess.PIPE if wget_quiet else sys.stdout
     stderr_dest = subprocess.PIPE if wget_quiet else sys.stderr
 
-    wget_process = subprocess.Popen([wget_bin,
+    with subprocess.Popen([wget_bin,
                                      '--continue',
                                      '--span-hosts',
                                      '--adjust-extension',
@@ -121,8 +123,8 @@ def wget(step, item, wget_output_directory):
                                    cwd=wget_output_directory,
                                    stdout=stdout_dest,
                                    stderr=stderr_dest,
-                                   universal_newlines=True)
-    _, stderr = wget_process.communicate()
+                                   universal_newlines=True) as wget_process:
+        _, stderr = wget_process.communicate()
 
     if wget_quiet and wget_process.returncode != 0 and stderr:
         logging.warning('wget error output for %s: %s', item['url'], stderr.strip())
@@ -225,6 +227,23 @@ def get_local_archive_dir(output_directory, item):
     """Get the local archive directory path for an item based on its privacy setting"""
     visibility = 'private' if item['private'] else 'public'
     return f"{output_directory}/{visibility}/{item['id']}"
+
+
+def handle_visibility_change(output_directory, item):
+    """Move an archived item's directory to the visibility matching its current 'private' flag.
+    archive_path does not include the visibility prefix, so no data file update is needed."""
+    if item.get('archive_path') is None:
+        return False
+    expected_dir = get_local_archive_dir(output_directory, item)
+    if os.path.isdir(expected_dir):
+        return False
+    other_visibility = 'private' if not item['private'] else 'public'
+    stale_dir = f"{output_directory}/{other_visibility}/{item['id']}"
+    if os.path.isdir(stale_dir):
+        logging.info('item %s changed visibility: moving archive from %s to %s', item['id'], stale_dir, expected_dir)
+        shutil.move(stale_dir, expected_dir)
+        return True
+    return False
 
 
 def is_item_excluded(item, module_options):
@@ -335,6 +354,8 @@ def archive_webpages(step):
 
     for item in items:
         local_archive_dir = get_local_archive_dir(step['module_options']['output_directory'], item)
+
+        handle_visibility_change(step['module_options']['output_directory'], item)
 
         # Check if item should be excluded (tags or regex)
         is_excluded, excluded_by_tags, excluded_by_regex = is_item_excluded(item, step['module_options'])

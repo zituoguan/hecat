@@ -218,7 +218,7 @@ def check_boolean_attributes(software, errors):
 def check_filename_is_kebab_case_software_name(filename, single_yaml_data, errors):
     """检查 yaml 的文件名是否与该文件内部 name 属性的 kebab-case 版本匹配"""
     if not filename == to_kebab_case(single_yaml_data['name']) + '.yml':
-        message = '{}: 文件应命名为 {}'.format(filename, to_kebab_case(single_yaml_data['name'] + '.yml'))
+        message = '{}: 文件应命名为 {}.yml'.format(filename, to_kebab_case(single_yaml_data['name']))
         log_exception(message, errors, severity=logging.error)
 
 
