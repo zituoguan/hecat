@@ -21,6 +21,7 @@ KEBAB_CASE_OVERRIDES = {
     'c#': 'c-sharp',
     'c++': 'cpp',
     '.net': 'dotnet',
+    'notepad++': 'notepadpp',
 }
 
 def to_kebab_case(string):

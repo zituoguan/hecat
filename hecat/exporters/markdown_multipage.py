@@ -664,7 +664,7 @@ def render_markdown_toctree(tags):
     logging.debug('正在渲染 toctree')
     tags_files_list = ''
     for tag in tags:
-        tag_file_name = 'tags/' + to_kebab_case(tag['name'] + '.md')
+        tag_file_name = 'tags/' + to_kebab_case(tag['name']) + '.md'
         tags_files_list = '{}\n{}'.format(tags_files_list, tag_file_name)
     markdown_toctree = '\n```{{toctree}}\n:maxdepth: 1\n:hidden:\n{}\n```\n\n'.format(tags_files_list)
     return markdown_toctree
