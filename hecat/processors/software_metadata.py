@@ -384,6 +384,12 @@ def add_github_metadata(step, github_projects, errors):
     sleep_time = get_config_option(step, 'sleep_time', DEFAULT_SLEEP_TIME)
 
     batches = create_batches(repos, batch_size)
+    # 按日期轮换批次起始位置：如果一次运行因额度耗尽只处理了前半部分，第二天从中间批次开始，避免后段条目每天都被饿死
+    if len(batches) > 1:
+        start_batch = datetime.now().timetuple().tm_yday % len(batches)
+        if start_batch:
+            logging.info('rotating GitHub batches: starting at batch %s/%s', start_batch + 1, len(batches))
+            batches = batches[start_batch:] + batches[:start_batch]
     month_queries = build_month_queries(fetch_months)
 
     for batch_num, batch in enumerate(batches, start=1):
@@ -418,6 +424,7 @@ def _process_github_batch( batch, batch_num, total_batches, github_projects, ste
             url
             stargazerCount
             isArchived
+            pushedAt
             latestRelease {{
                 tagName
                 publishedAt
@@ -485,9 +492,13 @@ def _process_github_batch( batch, batch_num, total_batches, github_projects, ste
             errors.append(f'could not find software entry for {repo["url"]}')
             continue
 
-        # Update software entry
+        # 更新软件条目（defaultBranchRef 对没有提交的空仓库为 null，此时回退到推送时间，避免整批处理因异常中断）
         software["stargazers_count"] = repo["stargazerCount"]
-        software["updated_at"] = _parse_iso_date(repo["defaultBranchRef"]["target"]["committedDate"])
+        branch_ref = repo.get("defaultBranchRef") or {}
+        target = branch_ref.get("target") or {}
+        last_commit_date = target.get("committedDate") or repo.get("pushedAt")
+        if last_commit_date:
+            software["updated_at"] = _parse_iso_date(last_commit_date)
         software["archived"] = repo["isArchived"]
 
         # Add current_release if available
@@ -498,9 +509,8 @@ def _process_github_batch( batch, batch_num, total_batches, github_projects, ste
                 "published_at": _parse_iso_date(release["publishedAt"])
             }
 
-        # Process commit history
+        # 处理提交历史
         commit_history = {}
-        target = repo["defaultBranchRef"]["target"]
         for month_alias, year_month, _ in month_queries:
             if month_alias in target and "totalCount" in target[month_alias]:
                 commit_history[year_month] = target[month_alias]["totalCount"]
